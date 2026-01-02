@@ -1,0 +1,47 @@
+{% extends "quiz/base.html" %}
+
+{% block title %}Join Game {{ game.code }}{% endblock %}
+
+{% block content %}
+<div class="container-narrow">
+    <div class="text-center mb-20">
+        <h1>NYE Quiz 2025</h1>
+        <p>Game Code: <strong>{{ game.code }}</strong></p>
+    </div>
+
+    <div class="card">
+        <h2>Join the Game</h2>
+        <form method="post">
+            {% csrf_token %}
+            <div class="form-group">
+                <label for="id_team_name">Team Name</label>
+                <input type="text" name="team_name" id="id_team_name"
+                       placeholder="Enter your team name"
+                       required autofocus autocomplete="off"
+                       style="font-size: 1.25rem; padding: 16px;">
+            </div>
+            <button type="submit" class="btn btn-primary btn-large btn-block">Join Game</button>
+        </form>
+
+        <p class="text-center mt-20" style="color: #888;">
+            If your team name already exists, you'll rejoin that team.
+        </p>
+    </div>
+
+    {% if teams %}
+    <div class="card">
+        <h3>Rejoin Your Team</h3>
+        <p style="color: var(--text-muted); margin-bottom: 12px;">Tap your team name to rejoin:</p>
+        <div class="choices-container">
+            {% for team in teams %}
+            <form method="post" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="team_name" value="{{ team.name }}">
+                <button type="submit" class="btn btn-choice btn-block">{{ team.name }}</button>
+            </form>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

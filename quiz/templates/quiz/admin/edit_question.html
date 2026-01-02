@@ -1,0 +1,73 @@
+{% extends "quiz/base.html" %}
+
+{% block title %}Edit Question {{ question.order }} - {{ question_set.name }}{% endblock %}
+
+{% block content %}
+<div class="container-narrow">
+    <div class="text-center mb-20">
+        <h1>Edit Question {{ question.order }}</h1>
+        <p style="color: var(--text-muted);">{{ question_set.name }}</p>
+    </div>
+
+    <div class="card">
+        <form method="post" action="{% url 'update_question_in_set' question_set.id question.id %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="form-group">
+                <label for="id_question_type">Question Type</label>
+                {{ form.question_type }}
+            </div>
+            <div class="form-group">
+                <label for="id_text">Question Text</label>
+                {{ form.text }}
+            </div>
+            <div class="form-group" id="choices-group" style="display: none;">
+                <label for="id_choices_text">Choices (one per line)</label>
+                {{ form.choices_text }}
+            </div>
+            <div class="form-group">
+                <label for="id_correct_answer">Correct Answer (for reference)</label>
+                {{ form.correct_answer }}
+            </div>
+            <div class="form-group">
+                <label for="id_time_limit">Time Limit (seconds, leave blank for no timer)</label>
+                {{ form.time_limit }}
+            </div>
+            <div class="form-group">
+                <label for="id_image">Image</label>
+                {% if question.image %}
+                <div style="margin-bottom: 12px;">
+                    <img src="{{ question.image.url }}" alt="Current image" style="max-width: 200px; border-radius: 8px;">
+                    <p style="color: var(--text-muted); font-size: 0.9rem;">Current image (upload new to replace)</p>
+                </div>
+                {% endif %}
+                {{ form.image }}
+            </div>
+            <div style="display: flex; gap: 12px;">
+                <button type="submit" class="btn btn-success btn-large" style="flex: 1;">Save Changes</button>
+                <a href="{% url 'edit_question_set' question_set.id %}" class="btn btn-primary btn-large">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Show/hide choices field based on question type
+const questionTypeSelect = document.getElementById('id_question_type');
+const choicesGroup = document.getElementById('choices-group');
+
+function toggleChoicesField() {
+    if (questionTypeSelect.value === 'multiple_choice') {
+        choicesGroup.style.display = 'block';
+    } else {
+        choicesGroup.style.display = 'none';
+    }
+}
+
+if (questionTypeSelect) {
+    questionTypeSelect.addEventListener('change', toggleChoicesField);
+    toggleChoicesField(); // Initial state
+}
+</script>
+{% endblock %}

@@ -1,0 +1,241 @@
+{% extends "quiz/base.html" %}
+
+{% block title %}Game {{ game.code }} - Host{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="grid grid-2">
+        <!-- Left column: Main content -->
+        <div>
+            <!-- Game finished state -->
+            {% if game.status == 'finished' %}
+            <div class="card celebration">
+                <h1>Game Over!</h1>
+                {% with winner=teams.first %}
+                {% if winner %}
+                <p class="winner-name">Winner: {{ winner.name }}</p>
+                <p style="font-size: 2rem; color: var(--success);">{{ winner.total_score }} points</p>
+                {% endif %}
+                {% endwith %}
+
+                <div class="mt-20">
+                    <form method="post" action="{% url 'reset_game' game.id %}" style="display: inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-primary">Play Again</button>
+                    </form>
+                    <a href="{% url 'host_dashboard' %}" class="btn btn-danger">New Game</a>
+                </div>
+            </div>
+            <script>
+                // Trigger confetti on game end
+                setTimeout(() => window.confetti.start(6000), 500);
+            </script>
+
+            <!-- Active/Question display state -->
+            {% elif game.status == 'active' %}
+            <div class="card text-center">
+                <h2>Game Active</h2>
+                <p>Click "Show Question" to display the first question.</p>
+            </div>
+
+            {% elif current_question %}
+            <div class="card question-display {% if current_question.is_intro %}intro-slide{% endif %}">
+                {% if current_question.is_intro %}
+                <div class="question-number" style="color: var(--primary);">Category Intro</div>
+                {% else %}
+                <div class="question-number">Question {{ question_number }} of {{ total_questions }}</div>
+                {% endif %}
+
+                {% if current_question.image %}
+                <img src="{{ current_question.image.url }}" alt="Question Image" class="question-image">
+                {% endif %}
+
+                {% if current_question.text %}
+                <div class="question-text">{{ current_question.text }}</div>
+                {% endif %}
+
+                {% if time_remaining is not None and not current_question.is_intro %}
+                <div class="timer {% if time_remaining < 10 %}warning{% endif %}">{{ time_remaining }}s</div>
+                {% endif %}
+
+                {% if game.status == 'answer_reveal' and current_question.correct_answer and not current_question.is_intro %}
+                <div class="correct-answer">
+                    Answer: {{ current_question.correct_answer }}
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Answers Section (not shown for intro slides) -->
+            {% if not current_question.is_intro %}
+            <div class="card" id="answers-card">
+                <h3 id="answers-header">Answers (<span id="answer-count">{{ answers|length }}</span> / {{ teams|length }})</h3>
+                <ul class="answer-list" id="answer-list">
+                    {% for answer in answers %}
+                    <li class="answer-item {% if answer.is_correct %}correct{% endif %}">
+                        <span class="answer-team">{{ answer.team.name }}</span>
+                        <span class="answer-text">{{ answer.text }}</span>
+                        {% if game.status == 'answer_reveal' %}
+                        <span class="answer-actions">
+                            <form method="post" action="{% url 'mark_correct' game.id answer.id %}" style="display: inline;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-small {% if answer.is_correct %}btn-success{% else %}btn-primary{% endif %}">
+                                    {% if answer.is_correct %}Correct{% else %}Mark Correct{% endif %}
+                                </button>
+                            </form>
+                        </span>
+                        {% endif %}
+                    </li>
+                    {% empty %}
+                    <li class="waiting-message" style="color: #888; text-align: center; padding: 20px;">Waiting for answers...</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+            {% endif %}
+        </div>
+
+        <!-- Right column: Scoreboard -->
+        <div>
+            <div class="scoreboard">
+                <div class="scoreboard-header">Scoreboard</div>
+                {% for team in teams %}
+                <div class="scoreboard-item">
+                    <span class="scoreboard-rank">{{ forloop.counter }}</span>
+                    <span class="scoreboard-name">{{ team.name }}</span>
+                    <span class="scoreboard-score">{{ team.total_score }}</span>
+                    {% if game.status == 'answer_reveal' and current_question %}
+                    <span class="answer-actions">
+                        <form method="post" action="{% url 'award_point' game.id team.id %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-small btn-success">+1</button>
+                        </form>
+                        <form method="post" action="{% url 'remove_point' game.id team.id %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-small btn-danger">-1</button>
+                        </form>
+                    </span>
+                    {% endif %}
+                </div>
+                {% empty %}
+                <div class="scoreboard-item">No teams yet</div>
+                {% endfor %}
+            </div>
+
+            <div class="card mt-20">
+                <h4>Game Code: {{ game.code }}</h4>
+                <p>Status: <span class="status-badge status-{{ game.status }}">{{ game.get_status_display }}</span></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Host Controls -->
+    {% if game.status != 'finished' %}
+    <div class="host-controls">
+        {% if game.status == 'active' or game.status == 'answer_reveal' %}
+            {% with next_q=game.get_next_question %}
+            {% if next_q or game.status == 'active' %}
+            <form method="post" action="{% url 'show_question' game.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary btn-large">
+                    {% if game.status == 'active' %}Show First Slide{% else %}Next{% endif %}
+                </button>
+            </form>
+            {% endif %}
+            {% endwith %}
+        {% endif %}
+
+        {% if game.status == 'question_display' %}
+            {% if current_question.is_intro %}
+            <!-- Intro slide: go directly to next question -->
+            {% with next_q=game.get_next_question %}
+            {% if next_q %}
+            <form method="post" action="{% url 'show_question' game.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary btn-large">Next</button>
+            </form>
+            {% else %}
+            <form method="post" action="{% url 'end_game' game.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger btn-large">End Game</button>
+            </form>
+            {% endif %}
+            {% endwith %}
+            {% else %}
+            <!-- Regular question: reveal answer first -->
+            <form method="post" action="{% url 'reveal_answer' game.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-success btn-large">Reveal Answer</button>
+            </form>
+            {% endif %}
+        {% endif %}
+
+        {% if game.status == 'answer_reveal' %}
+            {% with next_q=game.get_next_question %}
+            {% if not next_q %}
+            <form method="post" action="{% url 'end_game' game.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger btn-large">End Game</button>
+            </form>
+            {% endif %}
+            {% endwith %}
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+{% if game.status == 'question_display' and time_remaining is not None %}
+// Timer countdown
+let timeRemaining = {{ time_remaining }};
+const timerEl = document.querySelector('.timer');
+
+const countdown = setInterval(function() {
+    timeRemaining--;
+    if (timerEl) {
+        timerEl.textContent = timeRemaining + 's';
+        if (timeRemaining < 10) {
+            timerEl.classList.add('warning');
+        }
+    }
+    if (timeRemaining <= 0) {
+        clearInterval(countdown);
+        // Auto-reveal when time is up
+        document.querySelector('form[action*="reveal-answer"]')?.submit();
+    }
+}, 1000);
+{% endif %}
+
+{% if game.status == 'question_display' %}
+// Auto-refresh answers without full page reload
+setInterval(function() {
+    fetch('{% url "api_game_answers" game.id %}')
+        .then(response => response.json())
+        .then(data => {
+            const answerList = document.getElementById('answer-list');
+            const answerCount = document.getElementById('answer-count');
+
+            if (answerList && data.answers !== undefined) {
+                if (data.answers.length > 0) {
+                    answerList.innerHTML = data.answers.map(answer =>
+                        `<li class="answer-item">
+                            <span class="answer-team">${answer.team_name}</span>
+                            <span class="answer-text">${answer.text}</span>
+                        </li>`
+                    ).join('');
+                } else {
+                    answerList.innerHTML = '<li class="waiting-message" style="color: #888; text-align: center; padding: 20px;">Waiting for answers...</li>';
+                }
+
+                // Update answer count
+                if (answerCount) {
+                    answerCount.textContent = data.answers.length;
+                }
+            }
+        })
+        .catch(err => console.log('Poll error:', err));
+}, 2000);
+{% endif %}
+</script>
+{% endblock %}

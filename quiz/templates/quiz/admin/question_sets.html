@@ -1,0 +1,68 @@
+{% extends "quiz/base.html" %}
+
+{% block title %}Question Sets - Admin{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="text-center mb-20">
+        <h1>Question Sets</h1>
+        <p style="color: var(--text-muted);">Create and manage reusable question collections</p>
+    </div>
+
+    <div class="grid grid-2">
+        <!-- Left: Question Sets List -->
+        <div>
+            <div class="card">
+                <h3>Your Question Sets</h3>
+                {% if question_sets %}
+                <ul class="team-list">
+                    {% for qs in question_sets %}
+                    <li style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+                        <a href="{% url 'edit_question_set' qs.id %}" style="flex: 1; color: var(--text);">
+                            <strong>{{ qs.name }}</strong>
+                            <br>
+                            <small style="color: var(--text-muted);">
+                                {{ qs.question_count }} question{{ qs.question_count|pluralize }}
+                                {% if qs.description %} &bull; {{ qs.description|truncatechars:30 }}{% endif %}
+                            </small>
+                        </a>
+                        <form method="post" action="{% url 'delete_question_set' qs.id %}" style="margin: 0;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-small btn-danger" onclick="return confirm('Delete this question set?')">Delete</button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p style="color: var(--text-muted); text-align: center; padding: 20px;">
+                    No question sets yet. Create one to get started!
+                </p>
+                {% endif %}
+            </div>
+
+            <div class="card mt-20">
+                <a href="{% url 'host_dashboard' %}" class="btn btn-primary btn-block">Back to Host Dashboard</a>
+            </div>
+        </div>
+
+        <!-- Right: Create New -->
+        <div>
+            <div class="card">
+                <h3>Create New Question Set</h3>
+                <form method="post" action="{% url 'create_question_set' %}">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label for="id_name">Name</label>
+                        {{ form.name }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_description">Description (optional)</label>
+                        {{ form.description }}
+                    </div>
+                    <button type="submit" class="btn btn-success btn-large btn-block">Create Question Set</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

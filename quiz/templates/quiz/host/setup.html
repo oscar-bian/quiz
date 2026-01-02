@@ -1,0 +1,171 @@
+{% extends "quiz/base.html" %}
+
+{% block title %}Game Setup - {{ game.code }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="grid grid-2">
+        <!-- Left column: QR Code and Teams -->
+        <div>
+            <div class="card text-center">
+                <h2>Join Game: {{ game.code }}</h2>
+                <div class="qr-code">
+                    <img src="data:image/png;base64,{{ qr_code }}" alt="QR Code" width="200" height="200">
+                </div>
+                <p class="mt-20" style="word-break: break-all;">{{ join_url }}</p>
+            </div>
+
+            <div class="card" id="teams-card">
+                <h3>Teams (<span id="team-count">{{ teams|length }}</span>)</h3>
+                <ul class="team-list" id="team-list">
+                    {% for team in teams %}
+                    <li>{{ team.name }}</li>
+                    {% empty %}
+                    <li class="waiting-message" style="color: #888;">Waiting for teams to join...</li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div class="card">
+                <form method="post" action="{% url 'start_game' game.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-success btn-large btn-block" {% if not teams or not questions %}disabled{% endif %}>
+                        Start Game
+                    </button>
+                </form>
+                {% if not teams %}
+                <p class="text-center mt-20" style="color: #888;">Wait for at least 1 team to join</p>
+                {% elif not questions %}
+                <p class="text-center mt-20" style="color: #888;">Add at least 1 question</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Right column: Questions -->
+        <div>
+            <div class="card">
+                <h3>Questions ({{ questions|length }})</h3>
+
+                {% if questions %}
+                <ul class="team-list mb-20">
+                    {% for q in questions %}
+                    <li style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+                        <span style="flex: 1;">
+                            <strong>{{ q.order }}.</strong>
+                            {% if q.is_intro %}
+                                <span style="color: var(--primary); font-size: 0.85rem;">[INTRO]</span>
+                            {% elif q.is_multiple_choice %}
+                                <span style="color: var(--success); font-size: 0.85rem;">[MC]</span>
+                            {% endif %}
+                            {% if q.text %}
+                                {{ q.text|truncatechars:50 }}
+                            {% elif q.image %}
+                                [Image Slide]
+                            {% else %}
+                                [No content]
+                            {% endif %}
+                            {% if q.time_limit %}
+                                <span style="color: var(--accent);">({{ q.time_limit }}s)</span>
+                            {% elif not q.is_intro %}
+                                <span style="color: var(--text-muted);">(no timer)</span>
+                            {% endif %}
+                            {% if q.is_multiple_choice and q.choices %}
+                                <br><small style="color: var(--text-muted);">Choices: {{ q.choices|join:", " }}</small>
+                            {% endif %}
+                        </span>
+                        <form method="post" action="{% url 'delete_question' game.id q.id %}" style="margin: 0;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-small btn-danger">Delete</button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+
+                <h4>Add Question</h4>
+                <form method="post" action="{% url 'add_question' game.id %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label for="id_question_type">Question Type</label>
+                        {{ form.question_type }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_text">Question Text</label>
+                        {{ form.text }}
+                    </div>
+                    <div class="form-group" id="choices-group" style="display: none;">
+                        <label for="id_choices_text">Choices (one per line)</label>
+                        {{ form.choices_text }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_correct_answer">Correct Answer (for reference)</label>
+                        {{ form.correct_answer }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_time_limit">Time Limit (seconds, leave blank for no timer)</label>
+                        {{ form.time_limit }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_image">Image (optional)</label>
+                        {{ form.image }}
+                    </div>
+                    <button type="submit" class="btn btn-primary">Add Question</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Show/hide choices field based on question type
+const questionTypeSelect = document.getElementById('id_question_type');
+const choicesGroup = document.getElementById('choices-group');
+
+function toggleChoicesField() {
+    if (questionTypeSelect.value === 'multiple_choice') {
+        choicesGroup.style.display = 'block';
+    } else {
+        choicesGroup.style.display = 'none';
+    }
+}
+
+if (questionTypeSelect) {
+    questionTypeSelect.addEventListener('change', toggleChoicesField);
+    toggleChoicesField(); // Initial state
+}
+
+// Auto-refresh teams list
+setInterval(function() {
+    fetch('{% url "api_game_teams" game.id %}')
+        .then(response => response.json())
+        .then(data => {
+            const teamList = document.getElementById('team-list');
+            const teamCount = document.getElementById('team-count');
+            const startBtn = document.querySelector('button[type="submit"]');
+
+            if (teamList) {
+                if (data.teams.length > 0) {
+                    teamList.innerHTML = data.teams.map(team =>
+                        `<li>${team.name}</li>`
+                    ).join('');
+                } else {
+                    teamList.innerHTML = '<li class="waiting-message" style="color: #888;">Waiting for teams to join...</li>';
+                }
+            }
+
+            if (teamCount) {
+                teamCount.textContent = data.teams.length;
+            }
+
+            // Enable/disable start button based on teams
+            if (startBtn && data.teams.length > 0 && {{ questions|length }} > 0) {
+                startBtn.disabled = false;
+            }
+        })
+        .catch(err => console.log('Poll error:', err));
+}, 2000);
+</script>
+{% endblock %}

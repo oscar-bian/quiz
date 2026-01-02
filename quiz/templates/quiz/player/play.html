@@ -1,0 +1,284 @@
+{% extends "quiz/base.html" %}
+
+{% block title %}{{ team.name }} - NYE Quiz{% endblock %}
+
+{% block content %}
+<div class="container-narrow">
+    <div class="text-center mb-20">
+        <h2 style="color: var(--text);">{{ team.name }}</h2>
+        <p>Score: <strong style="color: var(--success);">{{ team.total_score }}</strong></p>
+    </div>
+
+    <!-- Lobby state -->
+    {% if game.status == 'lobby' %}
+    <div class="card waiting">
+        <h2>Waiting for host to start...</h2>
+        <p>Game Code: {{ game.code }}</p>
+
+        <div class="mt-20">
+            <h4>Teams Ready</h4>
+            <ul class="team-list">
+                {% for t in teams %}
+                <li {% if t.id == team.id %}style="color: var(--primary); font-weight: bold;"{% endif %}>
+                    {{ t.name }}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+
+    <!-- Active state (waiting for first question) -->
+    {% elif game.status == 'active' %}
+    <div class="card waiting">
+        <h2>Game Started!</h2>
+        <p>Get ready for the first question...</p>
+    </div>
+
+    <!-- Question display state -->
+    {% elif game.status == 'question_display' and current_question %}
+    <div class="card question-display {% if current_question.is_intro %}intro-slide{% endif %}">
+        {% if current_question.is_intro %}
+        <div class="question-number" style="color: var(--primary);">Up Next</div>
+        {% else %}
+        <div class="question-number">Question {{ question_number }} of {{ total_questions }}</div>
+        {% endif %}
+
+        {% if current_question.image %}
+        <img src="{{ current_question.image.url }}" alt="Question" class="question-image">
+        {% endif %}
+
+        {% if current_question.text %}
+        <div class="question-text">{{ current_question.text }}</div>
+        {% endif %}
+
+        {% if time_remaining is not None and not current_question.is_intro %}
+        <div class="timer {% if time_remaining < 10 %}warning{% endif %}">{{ time_remaining }}s</div>
+        {% endif %}
+    </div>
+
+    {% if current_question.is_intro %}
+    <!-- Intro slide: no answer needed -->
+    <div class="card text-center">
+        <p style="color: var(--text-muted);">Get ready for the next category!</p>
+    </div>
+    {% elif existing_answer %}
+    <div class="card text-center">
+        <h3 style="color: var(--success);">Answer Submitted!</h3>
+        <p>Your answer: <strong>{{ existing_answer.text }}</strong></p>
+        <p style="color: #888;">Waiting for other teams...</p>
+    </div>
+    {% elif current_question.is_multiple_choice and current_question.choices %}
+    <div class="card">
+        <form method="post" action="{% url 'submit_answer' team.id %}" id="mc-form">
+            {% csrf_token %}
+            <input type="hidden" name="answer" id="mc-answer" value="">
+            <div class="choices-container">
+                {% for choice in current_question.choices %}
+                <button type="button" class="btn btn-choice btn-block" data-choice="{{ choice }}" onclick="selectChoice(this, '{{ choice|escapejs }}')">
+                    {{ choice }}
+                </button>
+                {% endfor %}
+            </div>
+            <button type="submit" class="btn btn-success btn-large btn-block mt-20" id="mc-submit" disabled style="opacity: 0.5;">
+                Select an answer above
+            </button>
+        </form>
+    </div>
+    <script>
+    function selectChoice(btn, choice) {
+        // Remove selected state from all buttons
+        document.querySelectorAll('.btn-choice').forEach(b => b.classList.remove('selected'));
+        // Add selected state to clicked button
+        btn.classList.add('selected');
+        // Set hidden input value
+        document.getElementById('mc-answer').value = choice;
+        // Enable and update submit button
+        const submitBtn = document.getElementById('mc-submit');
+        submitBtn.disabled = false;
+        submitBtn.style.opacity = '1';
+        submitBtn.textContent = 'Submit Answer';
+    }
+    </script>
+    {% elif form %}
+    <div class="card">
+        <form method="post" action="{% url 'submit_answer' team.id %}">
+            {% csrf_token %}
+            <div class="form-group">
+                <label for="id_answer">Your Answer</label>
+                <textarea name="answer" id="id_answer" rows="3"
+                          placeholder="Type your answer..."
+                          required autofocus autocomplete="off"
+                          style="font-size: 1.25rem;"></textarea>
+            </div>
+            <button type="submit" class="btn btn-success btn-large btn-block">Submit Answer</button>
+        </form>
+    </div>
+    {% endif %}
+
+    <!-- Answer reveal state -->
+    {% elif game.status == 'answer_reveal' and current_question %}
+    <div class="card question-display">
+        <div class="question-number">Question {{ question_number }} of {{ total_questions }}</div>
+
+        {% if current_question.text %}
+        <div class="question-text">{{ current_question.text }}</div>
+        {% endif %}
+
+        {% if current_question.correct_answer %}
+        <div class="correct-answer">
+            Answer: {{ current_question.correct_answer }}
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h3>All Answers</h3>
+        <ul class="answer-list">
+            {% for answer in all_answers %}
+            <li class="answer-item {% if answer.is_correct %}correct{% endif %}">
+                <span class="answer-team">{{ answer.team.name }}</span>
+                <span class="answer-text">{{ answer.text }}</span>
+                {% if answer.is_correct %}
+                <span style="color: var(--success);">✓</span>
+                {% endif %}
+            </li>
+            {% empty %}
+            <li class="answer-item">No answers submitted</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <!-- Game finished state -->
+    {% elif game.status == 'finished' %}
+    <div class="card celebration" id="celebration">
+        <h1>Game Over!</h1>
+        {% with winner=teams.first %}
+        {% if winner %}
+        <p class="winner-name">
+            {% if winner.id == team.id %}
+            You Won!
+            {% else %}
+            Winner: {{ winner.name }}
+            {% endif %}
+        </p>
+        <p style="font-size: 1.5rem; color: var(--success);">{{ winner.total_score }} points</p>
+        {% endif %}
+        {% endwith %}
+    </div>
+    <script>
+        // Trigger confetti on game end
+        setTimeout(() => window.confetti.start(6000), 500);
+    </script>
+    {% endif %}
+
+    <!-- Scoreboard -->
+    <div class="scoreboard mt-20" id="scoreboard">
+        <div class="scoreboard-header">Scoreboard</div>
+        <div id="scoreboard-items">
+            {% for t in teams %}
+            <div class="scoreboard-item" {% if t.id == team.id %}data-my-team="true" style="background: rgba(255, 215, 0, 0.1);"{% endif %}>
+                <span class="scoreboard-rank">{{ forloop.counter }}</span>
+                <span class="scoreboard-name">{{ t.name }}</span>
+                <span class="scoreboard-score">{{ t.total_score }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let lastStatus = '{{ game.status }}';
+let lastQuestionId = '{{ current_question.id|default:"" }}';
+
+// Check if user is currently typing in the answer field
+function isUserTyping() {
+    const answerField = document.getElementById('id_answer');
+    if (!answerField) return false;
+    return document.activeElement === answerField || answerField.value.trim().length > 0;
+}
+
+// Poll for game state changes
+function pollGameState() {
+    fetch('{% url "api_team_state" team.id %}')
+        .then(response => response.json())
+        .then(data => {
+            const statusChanged = data.status !== lastStatus;
+            const questionChanged = data.current_question_id &&
+                String(data.current_question_id) !== String(lastQuestionId);
+
+            // Only reload if something important changed AND user is not typing
+            // Exceptions - always reload immediately for:
+            // - answer_reveal/finished (answers locked anyway)
+            // - intro slides (no answer needed)
+            if (statusChanged || questionChanged) {
+                const forceReload = data.status === 'answer_reveal' ||
+                                   data.status === 'finished' ||
+                                   data.question_type === 'intro';
+                if (forceReload || !isUserTyping()) {
+                    location.reload();
+                }
+            }
+
+            // Update timer if present (without reloading)
+            if (data.time_remaining !== null) {
+                const timerEl = document.querySelector('.timer');
+                if (timerEl) {
+                    timerEl.textContent = data.time_remaining + 's';
+                    if (data.time_remaining < 10) {
+                        timerEl.classList.add('warning');
+                    }
+                }
+            }
+
+            // Update team's own score at top
+            const scoreEl = document.querySelector('.text-center.mb-20 strong');
+            if (scoreEl && data.team_score !== undefined) {
+                scoreEl.textContent = data.team_score;
+            }
+        })
+        .catch(err => console.log('Poll error:', err));
+
+    // Also fetch and update the full scoreboard
+    fetch('{% url "api_game_teams" game.id %}')
+        .then(response => response.json())
+        .then(data => {
+            const scoreboardItems = document.getElementById('scoreboard-items');
+            if (scoreboardItems && data.teams) {
+                const myTeamId = {{ team.id }};
+                scoreboardItems.innerHTML = data.teams.map((team, index) =>
+                    `<div class="scoreboard-item" ${team.id === myTeamId ? 'style="background: rgba(255, 215, 0, 0.1);"' : ''}>
+                        <span class="scoreboard-rank">${index + 1}</span>
+                        <span class="scoreboard-name">${team.name}</span>
+                        <span class="scoreboard-score">${team.score}</span>
+                    </div>`
+                ).join('');
+            }
+        })
+        .catch(err => console.log('Scoreboard poll error:', err));
+}
+
+// Poll every second for snappy updates
+pollGameState(); // Run immediately on load
+setInterval(pollGameState, 1000);
+
+{% if game.status == 'question_display' and time_remaining is not None %}
+// Local timer countdown for smoother display
+let timeRemaining = {{ time_remaining }};
+const timerEl = document.querySelector('.timer');
+
+setInterval(function() {
+    if (timeRemaining > 0) {
+        timeRemaining--;
+        if (timerEl) {
+            timerEl.textContent = timeRemaining + 's';
+            if (timeRemaining < 10) {
+                timerEl.classList.add('warning');
+            }
+        }
+    }
+}, 1000);
+{% endif %}
+</script>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends "quiz/base.html" %}
+
+{% block title %}NYE Quiz - Host Dashboard{% endblock %}
+
+{% block content %}
+<div class="container-narrow">
+    <div class="text-center mb-20">
+        <h1>NYE Quiz 2025</h1>
+        <p>Host your New Year's Eve trivia game!</p>
+    </div>
+
+    <div class="card">
+        <h3>Start a New Game</h3>
+        {% if question_sets %}
+        <p style="color: var(--text-muted); margin-bottom: 16px;">Select a question set to start with pre-made questions:</p>
+        <form method="post" action="{% url 'create_game' %}">
+            {% csrf_token %}
+            <div class="choices-container" style="margin-bottom: 16px;">
+                {% for qs in question_sets %}
+                <button type="submit" name="question_set_id" value="{{ qs.id }}" class="btn btn-choice btn-block">
+                    <strong>{{ qs.name }}</strong>
+                    <span style="color: var(--text-muted); margin-left: 8px;">({{ qs.question_count }} questions)</span>
+                </button>
+                {% endfor %}
+            </div>
+        </form>
+        <hr style="border-color: rgba(255,215,0,0.2); margin: 20px 0;">
+        {% endif %}
+        <form method="post" action="{% url 'create_game' %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary btn-large btn-block">
+                Create Empty Game
+            </button>
+        </form>
+        <p style="color: var(--text-muted); text-align: center; margin-top: 12px; font-size: 0.9rem;">
+            Add questions manually after creating
+        </p>
+    </div>
+
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h3 style="margin: 0;">Question Sets</h3>
+            <a href="{% url 'question_sets_list' %}" class="btn btn-small btn-primary">Manage</a>
+        </div>
+        <p style="color: var(--text-muted);">
+            {% if question_sets %}
+            {{ question_sets|length }} question set{{ question_sets|length|pluralize }} available
+            {% else %}
+            No question sets yet. <a href="{% url 'question_sets_list' %}" style="color: var(--primary);">Create one</a> to reuse questions across games.
+            {% endif %}
+        </p>
+    </div>
+
+    {% if games %}
+    <div class="card">
+        <h3>Recent Games</h3>
+        <ul class="team-list">
+            {% for game in games %}
+            <li style="display: flex; justify-content: space-between; align-items: center;">
+                <span>
+                    <strong>{{ game.code }}</strong>
+                    <span class="status-badge status-{{ game.status }}">{{ game.get_status_display }}</span>
+                    {% if game.question_set %}
+                    <br><small style="color: var(--text-muted);">{{ game.question_set.name }}</small>
+                    {% endif %}
+                </span>
+                <span>
+                    {% if game.status == 'lobby' %}
+                    <a href="{% url 'host_setup' game.id %}" class="btn btn-small btn-primary">Setup</a>
+                    {% else %}
+                    <a href="{% url 'host_play' game.id %}" class="btn btn-small btn-success">Continue</a>
+                    {% endif %}
+                </span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

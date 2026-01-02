@@ -1,0 +1,154 @@
+{% extends "quiz/base.html" %}
+
+{% block title %}Edit: {{ question_set.name }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="text-center mb-20">
+        <h1>{{ question_set.name }}</h1>
+        {% if question_set.description %}
+        <p style="color: var(--text-muted);">{{ question_set.description }}</p>
+        {% endif %}
+    </div>
+
+    <div class="grid grid-2">
+        <!-- Left: Questions List -->
+        <div>
+            <div class="card">
+                <h3>Questions ({{ questions|length }})</h3>
+
+                {% if questions %}
+                <ul class="team-list mb-20">
+                    {% for q in questions %}
+                    <li style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                        <span style="flex: 1;">
+                            <strong>{{ q.order }}.</strong>
+                            {% if q.is_intro %}
+                                <span style="color: var(--primary); font-size: 0.85rem;">[INTRO]</span>
+                            {% elif q.is_multiple_choice %}
+                                <span style="color: var(--success); font-size: 0.85rem;">[MC]</span>
+                            {% endif %}
+                            {% if q.text %}
+                                {{ q.text|truncatechars:50 }}
+                            {% elif q.image %}
+                                [Image Slide]
+                            {% else %}
+                                [No content]
+                            {% endif %}
+                            {% if q.time_limit %}
+                                <span style="color: var(--accent);">({{ q.time_limit }}s)</span>
+                            {% elif not q.is_intro %}
+                                <span style="color: var(--text-muted);">(no timer)</span>
+                            {% endif %}
+                            {% if q.is_multiple_choice and q.choices %}
+                                <br><small style="color: var(--text-muted);">Choices: {{ q.choices|join:", " }}</small>
+                            {% endif %}
+                        </span>
+                        <span style="display: flex; gap: 4px; flex-shrink: 0;">
+                            {% if not forloop.first %}
+                            <form method="post" action="{% url 'move_question_in_set' question_set.id q.id 'up' %}" style="margin: 0;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-small" title="Move up">&#9650;</button>
+                            </form>
+                            {% endif %}
+                            {% if not forloop.last %}
+                            <form method="post" action="{% url 'move_question_in_set' question_set.id q.id 'down' %}" style="margin: 0;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-small" title="Move down">&#9660;</button>
+                            </form>
+                            {% endif %}
+                            <a href="{% url 'edit_question_in_set' question_set.id q.id %}" class="btn btn-small btn-primary" title="Edit">&#9998;</a>
+                            <form method="post" action="{% url 'delete_question_from_set' question_set.id q.id %}" style="margin: 0;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-small btn-danger" title="Delete">&#10005;</button>
+                            </form>
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p style="color: var(--text-muted); text-align: center; padding: 20px;">
+                    No questions yet. Add some below!
+                </p>
+                {% endif %}
+            </div>
+
+            <div class="card mt-20">
+                <h4>Edit Set Details</h4>
+                <form method="post" action="{% url 'update_question_set' question_set.id %}">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label for="id_name">Name</label>
+                        {{ set_form.name }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_description">Description</label>
+                        {{ set_form.description }}
+                    </div>
+                    <button type="submit" class="btn btn-primary">Update Details</button>
+                </form>
+            </div>
+
+            <div class="card mt-20">
+                <a href="{% url 'question_sets_list' %}" class="btn btn-primary btn-block">Back to Question Sets</a>
+            </div>
+        </div>
+
+        <!-- Right: Add Question Form -->
+        <div>
+            <div class="card">
+                <h3>Add Question</h3>
+                <form method="post" action="{% url 'add_question_to_set' question_set.id %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label for="id_question_type">Question Type</label>
+                        {{ form.question_type }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_text">Question Text</label>
+                        {{ form.text }}
+                    </div>
+                    <div class="form-group" id="choices-group" style="display: none;">
+                        <label for="id_choices_text">Choices (one per line)</label>
+                        {{ form.choices_text }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_correct_answer">Correct Answer (for reference)</label>
+                        {{ form.correct_answer }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_time_limit">Time Limit (seconds, leave blank for no timer)</label>
+                        {{ form.time_limit }}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_image">Image (optional)</label>
+                        {{ form.image }}
+                    </div>
+                    <button type="submit" class="btn btn-success btn-large btn-block">Add Question</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Show/hide choices field based on question type
+const questionTypeSelect = document.getElementById('id_question_type');
+const choicesGroup = document.getElementById('choices-group');
+
+function toggleChoicesField() {
+    if (questionTypeSelect.value === 'multiple_choice') {
+        choicesGroup.style.display = 'block';
+    } else {
+        choicesGroup.style.display = 'none';
+    }
+}
+
+if (questionTypeSelect) {
+    questionTypeSelect.addEventListener('change', toggleChoicesField);
+    toggleChoicesField(); // Initial state
+}
+</script>
+{% endblock %}
